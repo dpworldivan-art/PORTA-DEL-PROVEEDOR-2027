@@ -116,7 +116,7 @@ function inicio() {
   const deHoy = E.prog ? viajes(E.prog.tramos.filter((t) => t.dia === E.prog.hoy)) : null;
   return [tarjeta('Mi programación', deHoy == null ? 'Ver detalle →' : deHoy + (deHoy === 1 ? ' viaje hoy' : ' viajes hoy') + ' · ver detalle →', 'hoy', 'principal'),
     tarjeta('Mis unidades', 'Conductores y capacidad', 'unid'),
-    tarjeta('Mi semana', 'Lunes a domingo', 'sem'),
+    tarjeta('Mi semana', 'De lunes a hoy', 'sem'),
     h('button', { onclick: () => hacer(async () => { try { await api('salir'); } finally { salir(); } }) }, 'Salir')];
 }
 
@@ -215,7 +215,7 @@ function semana() {
   if (!E.prog) return [];
   const hoy = E.prog.hoy;
   const grupos = new Map();
-  E.prog.tramos.forEach((t) => {
+  E.prog.tramos.filter((t) => t.dia <= hoy).forEach((t) => {
     const k = [t.dia, t.placa, t.ruta, t.turno].join('|');
     if (!grupos.has(k)) grupos.set(k, { dia: t.dia, placa: t.placa, ruta: t.ruta, turno: t.turno, lecturas: [] });
     grupos.get(k).lecturas.push({ sentido: String(t.sentido).charAt(0) + String(t.sentido).slice(1).toLowerCase(), leido: t.leido });
