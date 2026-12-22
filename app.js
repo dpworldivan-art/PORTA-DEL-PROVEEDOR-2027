@@ -132,11 +132,9 @@ function programa() {
   return [h('div', { class: 'dias' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
     tituloDia(E.dia),
     !grupos.size && h('div', { class: 'caja' }, 'No tienes viajes registrados este día.'),
-    [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map((v) => h('div', { class: 'caja' },
-      h('div', { class: 'entre' }, h('b', { style: 'font-size:22px' }, v.placa), h('span', { class: 'gris' }, 'Turno ' + unicos(v.turnos).sort().join(' y '))),
-      h('b', null, 'Ruta: ' + v.ruta),
-      h('div', { style: 'display:flex;gap:24px' }, h('span', null, 'Capacidad: ', h('b', null, String(v.capacidad))), ),
-      h('div', null, 'CECO: ', h('b', null, v.cecoNombre || 'Sin descripción'))))];
+    grupos.size > 0 && h('div', { class: 'caja lista' }, [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map((v) => h('div', { class: 'viaje' },
+      h('div', { class: 'entre' }, h('span', null, h('b', null, v.placa), ' · ' + v.ruta), h('span', { class: 'gris' }, 'Cap. ' + v.capacidad)),
+      h('div', { class: 'gris' }, 'Turno ' + unicos(v.turnos).sort().join(' y ') + ' · CECO: ' + (v.cecoNombre || 'Sin descripción')))))];
 }
 
 function respuesta() {
@@ -152,12 +150,12 @@ function respuesta() {
         } }, 'Registrar y avisar')));
   }
   const observado = dia in E.whatsapp;
+  const confirmar = !E.prog.confirmados.includes(dia) && !observado && dia >= E.prog.hoy && h('button', { class: 'principal', disabled: E.ocupado, onclick: () => hacer(async () => { await api('confirmar', dia); E.prog.confirmados.push(dia); }) }, 'Confirmar: todo OK');
   return h('footer', null,
     observado && h('div', { class: 'ok' }, '✓ Observación registrada'),
     observado && E.whatsapp[dia] && h('a', { class: 'boton-enlace principal', href: E.whatsapp[dia], target: '_blank', rel: 'noopener' }, 'Enviar por WhatsApp a Iván Flores'),
-    E.prog.confirmados.includes(dia) ? h('div', { class: 'ok' }, '✓ Programación confirmada')
-      : !observado && dia >= E.prog.hoy && h('button', { class: 'principal', disabled: E.ocupado, onclick: () => hacer(async () => { await api('confirmar', dia); E.prog.confirmados.push(dia); }) }, 'Confirmar: todo OK'),
-    h('button', { class: 'verde', onclick: () => { E.escribiendo = true; pintar(); } }, 'Escribir una observación'));
+    E.prog.confirmados.includes(dia) && h('div', { class: 'ok' }, '✓ Programación confirmada'),
+    h('div', { class: 'fila' }, confirmar, h('button', { class: 'verde', onclick: () => { E.escribiendo = true; pintar(); } }, confirmar ? 'Observación' : 'Escribir una observación')));
 }
 
 function unidades() {

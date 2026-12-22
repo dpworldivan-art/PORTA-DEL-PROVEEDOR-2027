@@ -38,3 +38,8 @@ nav button.activo{border-top-color:#0f5c3a;color:#0f5c3a;font-weight:700}
 .dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .dias button{padding:4px 0;font-size:13px;font-weight:700;color:#0f5c3a;border-color:#0f5c3a;text-transform:capitalize}
 .dias button.activo{background:#0f5c3a;color:#fff}
+.lista{gap:0;padding:0 12px}
+.viaje{padding:6px 0;border-bottom:1px solid #eceeed;font-size:14px;display:flex;flex-direction:column;gap:1px}
+.viaje:last-child{border-bottom:0}
+.viaje b{font-size:15px}
+.viaje .gris{font-size:12px}
