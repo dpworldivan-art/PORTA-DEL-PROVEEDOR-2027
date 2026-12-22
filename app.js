@@ -6,7 +6,7 @@ const guarda = {
 };
 let sesion = guarda.leer();
 let E = {};
-const limpiar = () => { E = { tab: 'ini', prog: null, unidades: null, dia: null, escribiendo: false, whatsapp: {}, busca: '', fila: null, obs: null, alta: false, soloFaltan: false, hoja: null, aviso: '', ocupado: false }; };
+const limpiar = () => { E = { tab: 'ini', prog: null, unidades: null, dia: null, escribiendo: false, whatsapp: {}, busca: '', fila: null, obs: null, alta: false, soloFaltan: false, lect: null, anterior: false, val: null, wa: {}, hoja: null, aviso: '', ocupado: false }; };
 limpiar();
 
 /* Crea elementos; el texto siempre se inserta como texto, nunca como HTML. */
@@ -57,8 +57,8 @@ const viajes = (tramos) => {
   return Object.values(g).reduce((n, c) => n + Math.max(...c), 0);
 };
 /* Encabezado de un día: fecha y cantidad de unidades distintas programadas. */
-const tituloDia = (d) => {
-  const n = unicos(E.prog.tramos.filter((t) => t.dia === d).map((t) => t.placa)).length;
+const tituloDia = (d, tramos) => {
+  const n = unicos((tramos || E.prog.tramos).filter((t) => t.dia === d).map((t) => t.placa)).length;
   return h('h2', { class: 'entre' }, h('span', null, fecha(d)), h('span', { class: 'ok' }, n + (n === 1 ? ' unidad' : ' unidades')));
 };
 const turno = (t) => ({ DIA: 'día', NOCHE: 'noche' })[t] || String(t).toLowerCase();
@@ -78,9 +78,16 @@ const cargar = {
     E.prog = prog; E.dia = dias.includes(E.dia) ? E.dia : prog.hoy;
   },
   async unid() { E.unidades = await api('unidades'); if (!E.prog) await cargar.hoy(); },
-  async sem() { await cargar.hoy(); }
+  async sem() {
+    await cargar.hoy();
+    try { E.lect = await api('lecturas'); } catch (e) {
+      if (!/Función no válida/.test(e.message)) throw e;
+      // el script publicado aún no tiene la validación: se muestran solo las lecturas
+      E.lect = { hoy: E.prog.hoy, tramos: E.prog.tramos.filter((t) => t.dia <= E.prog.hoy), validaciones: null };
+    }
+  }
 };
-const mostrar = (tab) => { E.tab = tab; E.escribiendo = false; E.hoja = null; pintar(); hacer(async () => { if (cargar[tab]) await cargar[tab](); }); };
+const mostrar = (tab) => { E.tab = tab; E.escribiendo = false; E.hoja = null; E.val = null; pintar(); hacer(async () => { if (cargar[tab]) await cargar[tab](); }); };
 /* Cada pantalla queda en el historial para que "retroceder" vuelva dentro del portal. */
 const ir = (tab) => {
   if (E.ocupado) return;
@@ -90,7 +97,7 @@ const ir = (tab) => {
 window.addEventListener('popstate', (e) => {
   if (!sesion) return pintar();
   // con una ventana o un formulario abierto, retroceder solo lo cierra
-  if (E.hoja || E.escribiendo) { E.hoja = null; E.escribiendo = false; E.aviso = ''; history.pushState({ tab: E.tab }, ''); return pintar(); }
+  if (E.hoja || E.escribiendo || E.val) { E.hoja = null; E.val = null; E.escribiendo = false; E.aviso = ''; history.pushState({ tab: E.tab }, ''); return pintar(); }
   mostrar((e.state && e.state.tab) || 'ini');
 });
 
@@ -116,7 +123,7 @@ function inicio() {
   const deHoy = E.prog ? viajes(E.prog.tramos.filter((t) => t.dia === E.prog.hoy)) : null;
   return [tarjeta('Mi programación', deHoy == null ? 'Ver detalle →' : deHoy + (deHoy === 1 ? ' viaje hoy' : ' viajes hoy') + ' · ver detalle →', 'hoy', 'principal'),
     tarjeta('Mis unidades', 'Conductores y capacidad', 'unid'),
-    tarjeta('Mi semana', 'De lunes a hoy', 'sem'),
+    tarjeta('Validar mis viajes', 'Lecturas para la liquidación', 'sem'),
     h('button', { onclick: () => hacer(async () => { try { await api('salir'); } finally { salir(); } }) }, 'Salir')];
 }
 
@@ -209,11 +216,43 @@ function hojaConductor() {
       c.hay && h('button', { class: 'mal', disabled: E.ocupado, onclick: () => hacer(async () => { await api('quitarConductor', c.placa); await refrescar(); }) }, 'Quitar conductor'))));
 }
 
+/* Estado de un día: observado si hay una observación posterior a la última conformidad. */
+const estadoDia = (d) => {
+  const v = (E.lect.validaciones || []).filter((x) => x.dia === d);
+  return v.length ? v[v.length - 1].resultado : '';
+};
+
+function validacion(d, tramos) {
+  if (!E.lect.validaciones) return null;
+  if (d >= E.lect.hoy) return h('div', { class: 'gris' }, 'Este día se valida desde mañana.');
+  const estado = estadoDia(d);
+  if (E.val && E.val.dia === d) {
+    const v = E.val;
+    return h('div', { class: 'caja' },
+      h('label', null, 'Placa', h('select', { 'aria-label': 'Placa observada ' + d, value: v.placa, onchange: (e) => { v.placa = e.target.value; } },
+        h('option', { value: '' }, 'Todo el día'), unicos(tramos.filter((t) => t.dia === d).map((t) => t.placa)).sort().map((p) => h('option', { value: p }, p)))),
+      h('label', null, '¿Qué no está conforme?', h('textarea', { maxlength: 500, value: v.texto, placeholder: 'Ej. La ida sí se realizó y aparece sin lectura', oninput: (e) => { v.texto = e.target.value; } })),
+      h('div', { class: 'fila' }, h('button', { onclick: () => { E.val = null; pintar(); } }, 'Cancelar'),
+        h('button', { class: 'principal', disabled: E.ocupado, onclick: () => {
+          if (!v.texto.trim()) { E.aviso = 'Escribe la observación.'; return pintar(); }
+          hacer(async () => { const res = await api('validar', d, false, v.placa, v.texto); E.wa[d] = res.whatsapp; E.lect.validaciones.push({ dia: d, resultado: 'OBSERVADO', placa: v.placa }); E.val = null; });
+        } }, 'Enviar')));
+  }
+  return [estado === 'CONFORME' && h('div', { class: 'ok' }, '✓ Día conforme'),
+    estado === 'OBSERVADO' && h('div', { class: 'mal' }, 'Observación registrada'),
+    estado === 'OBSERVADO' && E.wa[d] && h('a', { class: 'boton-enlace principal', href: E.wa[d], target: '_blank', rel: 'noopener' }, 'Enviar por WhatsApp a Iván Flores'),
+    h('div', { class: 'fila' },
+      !estado && h('button', { class: 'principal', disabled: E.ocupado, onclick: () => hacer(async () => { await api('validar', d, true); E.lect.validaciones.push({ dia: d, resultado: 'CONFORME', placa: '' }); }) }, 'Conforme'),
+      h('button', { class: 'verde', onclick: () => { E.val = { dia: d, placa: '', texto: '' }; E.aviso = ''; pintar(); } }, 'Observar'))];
+}
+
 function semana() {
-  if (!E.prog) return [];
-  const hoy = E.prog.hoy;
+  if (!E.lect) return [];
+  const hoy = E.lect.hoy;
+  const lunes = semanaDe(hoy)[0];
+  const tramos = E.lect.tramos.filter((t) => t.dia <= hoy && (E.anterior ? t.dia < lunes : t.dia >= lunes));
   const grupos = new Map();
-  E.prog.tramos.filter((t) => t.dia <= hoy).forEach((t) => {
+  tramos.forEach((t) => {
     const k = [t.dia, t.placa, t.ruta, t.turno].join('|');
     if (!grupos.has(k)) grupos.set(k, { dia: t.dia, placa: t.placa, ruta: t.ruta, turno: t.turno, lecturas: [] });
     grupos.get(k).lecturas.push({ sentido: String(t.sentido).charAt(0) + String(t.sentido).slice(1).toLowerCase(), leido: t.leido });
@@ -222,13 +261,15 @@ function semana() {
   const todas = [...grupos.values()];
   const filas = E.soloFaltan ? todas.filter(falta) : todas;
   const marca = (l, dia) => l.leido ? h('span', { class: 'ok' }, '✓ ' + l.sentido) : dia < hoy ? h('span', { class: 'mal' }, '✕ ' + l.sentido) : h('span', { class: 'gris' }, '… ' + l.sentido + ' pendiente');
-  return [h('div', { class: 'chips' }, h('button', { class: !E.soloFaltan && 'activo', onclick: () => { E.soloFaltan = false; pintar(); } }, 'Todos'),
-    h('button', { class: E.soloFaltan && 'activo', onclick: () => { E.soloFaltan = true; pintar(); } }, 'Sin lectura (' + todas.filter(falta).length + ')')),
+  const chip = (activo, texto, accion) => h('button', { class: activo && 'activo', onclick: () => { accion(); E.val = null; pintar(); } }, texto);
+  const haySemanaAnterior = E.lect.tramos.some((t) => t.dia < lunes);
+  return [haySemanaAnterior && h('div', { class: 'chips' }, chip(!E.anterior, 'Esta semana', () => { E.anterior = false; }), chip(E.anterior, 'Semana anterior', () => { E.anterior = true; })),
+    h('div', { class: 'chips' }, chip(!E.soloFaltan, 'Todos', () => { E.soloFaltan = false; }), chip(E.soloFaltan, 'Sin lectura (' + todas.filter(falta).length + ')', () => { E.soloFaltan = true; })),
     !filas.length && h('div', { class: 'gris' }, 'No hay viajes para mostrar.'),
-    unicos(filas.map((g) => g.dia)).sort().map((d) => [tituloDia(d), h('div', { class: 'caja', style: 'gap:0;padding:0 12px' },
-      filas.filter((g) => g.dia === d).map((g) => h('div', { class: 'entre', style: 'padding:10px 0;border-bottom:1px solid #eceeed' },
-        h('div', null, h('b', null, g.placa), h('div', { class: 'gris' }, g.ruta + ' · ' + turno(g.turno))),
-        h('div', { style: 'display:flex;flex-direction:column;font-size:13px;white-space:nowrap' }, g.lecturas.map((l) => marca(l, d))))))])];
+    unicos(filas.map((g) => g.dia)).sort().reverse().map((d) => [tituloDia(d, tramos), h('div', { class: 'caja lista' },
+      filas.filter((g) => g.dia === d).map((g) => h('div', { class: 'viaje' }, h('div', { class: 'entre' },
+        h('div', null, h('b', null, g.placa), ' · ' + g.ruta, h('div', { class: 'gris' }, 'Turno ' + turno(g.turno))),
+        h('div', { style: 'display:flex;flex-direction:column;font-size:13px;white-space:nowrap' }, g.lecturas.map((l) => marca(l, d))))))), validacion(d, tramos)])];
 }
 
 /* ---------- Dibujo ---------- */
@@ -242,7 +283,7 @@ function pintar() {
   let partes;
   if (!sesion) partes = ingreso();
   else {
-    const titulos = { ini: 'Hola', hoy: 'Mi programación', unid: 'Mis unidades', sem: 'Mi semana' };
+    const titulos = { ini: 'Hola', hoy: 'Mi programación', unid: 'Mis unidades', sem: 'Validar mis viajes' };
     const vista = { ini: inicio, hoy: programa, unid: unidades, sem: semana }[E.tab];
     partes = [h('header', null, sesion.nombre, h('h1', null, titulos[E.tab])),
       E.ocupado && h('div', { class: 'aviso', role: 'status' }, 'Cargando…'),
