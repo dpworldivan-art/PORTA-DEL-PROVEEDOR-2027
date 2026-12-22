@@ -69,7 +69,19 @@ const cargar = {
   async unid() { E.unidades = await api('unidades'); if (!E.prog) await cargar.hoy(); },
   async sem() { await cargar.hoy(); }
 };
-const ir = (tab) => { E.tab = tab; E.escribiendo = false; hacer(async () => { if (cargar[tab]) await cargar[tab](); }); };
+const mostrar = (tab) => { E.tab = tab; E.escribiendo = false; E.hoja = null; pintar(); hacer(async () => { if (cargar[tab]) await cargar[tab](); }); };
+/* Cada pantalla queda en el historial para que "retroceder" vuelva dentro del portal. */
+const ir = (tab) => {
+  if (E.ocupado) return;
+  if (tab !== E.tab) history.pushState({ tab }, '');
+  mostrar(tab);
+};
+window.addEventListener('popstate', (e) => {
+  if (!sesion) return pintar();
+  // con una ventana o un formulario abierto, retroceder solo lo cierra
+  if (E.hoja || E.escribiendo) { E.hoja = null; E.escribiendo = false; E.aviso = ''; history.pushState({ tab: E.tab }, ''); return pintar(); }
+  mostrar((e.state && e.state.tab) || 'ini');
+});
 
 /* ---------- Ingreso ---------- */
 function ingreso() {
@@ -78,7 +90,7 @@ function ingreso() {
   const entrar = (e) => {
     e.preventDefault();
     if (!/^\d{11}$/.test(E.ruc || '') || !E.clave) { E.aviso = 'Escribe tu RUC (11 dígitos) y tu clave.'; return pintar(); }
-    hacer(async () => { sesion = await api('login', E.ruc, E.clave); guarda.poner(sesion); limpiar(); E.ocupado = true; pintar(); await cargar.hoy(); });
+    hacer(async () => { sesion = await api('login', E.ruc, E.clave); guarda.poner(sesion); limpiar(); history.replaceState({ tab: 'ini' }, ''); E.ocupado = true; pintar(); await cargar.hoy(); });
   };
   return [h('header', null, 'ECOSAC · Transporte de personal', h('h1', null, 'Portal del proveedor')),
     h('main', null, h('form', { class: 'caja', onsubmit: entrar },
@@ -238,4 +250,4 @@ function pintar() {
 }
 
 pintar();
-if (sesion) ir('ini');
+if (sesion) mostrar((history.state && history.state.tab) || 'ini');
