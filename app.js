@@ -50,6 +50,12 @@ function salir() { sesion = null; guarda.poner(null); limpiar(); }
 const fecha = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: '2-digit', month: '2-digit' });
 const corta = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' });
 const unicos = (a) => [...new Set(a)];
+/* Un viaje es la ida con su vuelta: por placa y turno se cuenta el sentido que más tramos tenga. */
+const viajes = (tramos) => {
+  const g = {};
+  tramos.forEach((t) => { const c = g[t.dia + '|' + t.placa + '|' + t.turno] ||= [0, 0]; c[t.sentido === 'IDA' ? 0 : 1]++; });
+  return Object.values(g).reduce((n, c) => n + Math.max(...c), 0);
+};
 /* Encabezado de un día: fecha y cantidad de unidades distintas programadas. */
 const tituloDia = (d) => {
   const n = unicos(E.prog.tramos.filter((t) => t.dia === d).map((t) => t.placa)).length;
@@ -107,7 +113,7 @@ function ingreso() {
 /* ---------- Pantallas ---------- */
 function inicio() {
   const tarjeta = (titulo, detalle, tab, clase) => h('button', { class: 'tarjeta ' + (clase || ''), onclick: () => ir(tab) }, h('b', null, titulo), h('span', null, detalle));
-  const deHoy = E.prog ? E.prog.tramos.filter((t) => t.dia === E.prog.hoy).length : null;
+  const deHoy = E.prog ? viajes(E.prog.tramos.filter((t) => t.dia === E.prog.hoy)) : null;
   return [tarjeta('Mi programación', deHoy == null ? 'Ver detalle →' : deHoy + (deHoy === 1 ? ' viaje hoy' : ' viajes hoy') + ' · ver detalle →', 'hoy', 'principal'),
     tarjeta('Mis unidades', 'Conductores y capacidad', 'unid'),
     tarjeta('Mi semana', 'Lunes a domingo', 'sem'),
