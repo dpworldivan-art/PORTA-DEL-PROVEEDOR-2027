@@ -50,6 +50,7 @@ function salir() { sesion = null; guarda.poner(null); limpiar(); }
 const fecha = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: '2-digit', month: '2-digit' });
 const corta = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' });
 const unicos = (a) => [...new Set(a)];
+const siguiente = (d) => new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
 /* Un viaje es la ida con su vuelta: por placa y turno se cuenta el sentido que más tramos tenga. */
 const viajes = (tramos) => {
   const g = {};
@@ -74,8 +75,8 @@ const cargar = {
   async hoy() {
     const [prog, pasado] = await Promise.all([api('programacion'), api('semana')]);
     const dias = semanaDe(prog.hoy);
-    prog.tramos = [...pasado.filter((t) => t.dia <= prog.hoy), ...prog.tramos.filter((t) => t.dia > prog.hoy)].filter((t) => dias.includes(t.dia));
-    E.prog = prog; E.dia = dias.includes(E.dia) ? E.dia : prog.hoy;
+    prog.tramos = [...pasado.filter((t) => t.dia <= prog.hoy), ...prog.tramos.filter((t) => t.dia > prog.hoy)].filter((t) => dias.includes(t.dia) || t.dia === siguiente(prog.hoy));
+    E.prog = prog; E.dia = E.dia === siguiente(prog.hoy) ? E.dia : prog.hoy;
   },
   async unid() { E.unidades = await api('unidades'); if (!E.prog) await cargar.hoy(); },
   async sem() {
@@ -123,20 +124,20 @@ function inicio() {
   const deHoy = E.prog ? viajes(E.prog.tramos.filter((t) => t.dia === E.prog.hoy)) : null;
   return [tarjeta('Mi programación', deHoy == null ? 'Ver detalle →' : deHoy + (deHoy === 1 ? ' viaje hoy' : ' viajes hoy') + ' · ver detalle →', 'hoy', 'principal'),
     tarjeta('Mis unidades', 'Conductores y capacidad', 'unid'),
-    tarjeta('Validar mis viajes', 'Lecturas para la liquidación', 'sem'),
+    tarjeta('Resumen semanal', 'Ver qué unidades lecturaron', 'sem'),
     h('button', { onclick: () => hacer(async () => { try { await api('salir'); } finally { salir(); } }) }, 'Salir')];
 }
 
 function programa() {
   if (!E.prog) return [];
-  const dias = semanaDe(E.prog.hoy);
+  const dias = [E.prog.hoy, siguiente(E.prog.hoy)];
   const grupos = new Map();
   E.prog.tramos.filter((t) => t.dia === E.dia).forEach((t) => {
     const k = [t.placa, t.ruta, t.capacidad, t.ceco].join('|');
     if (!grupos.has(k)) grupos.set(k, { ...t, turnos: [] });
     grupos.get(k).turnos.push(turno(t.turno));
   });
-  return [h('div', { class: 'dias' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
+  return [h('div', { class: 'dias dos' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, (d === E.prog.hoy ? 'Hoy' : 'Mañana') + ' · ' + corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
     tituloDia(E.dia),
     !grupos.size && h('div', { class: 'caja' }, 'No tienes viajes registrados este día.'),
     grupos.size > 0 && h('div', { class: 'caja lista' }, [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map((v) => h('div', { class: 'viaje' },
@@ -224,7 +225,7 @@ const estadoDia = (d) => {
 
 function validacion(d, tramos) {
   if (!E.lect.validaciones) return null;
-  if (d >= E.lect.hoy) return h('div', { class: 'gris' }, 'Este día se valida desde mañana.');
+  if (d >= E.lect.hoy) return h('div', { class: 'gris' }, 'Podrás responder este día desde mañana.');
   const estado = estadoDia(d);
   if (E.val && E.val.dia === d) {
     const v = E.val;
@@ -283,7 +284,7 @@ function pintar() {
   let partes;
   if (!sesion) partes = ingreso();
   else {
-    const titulos = { ini: 'Hola', hoy: 'Mi programación', unid: 'Mis unidades', sem: 'Validar mis viajes' };
+    const titulos = { ini: 'Hola', hoy: 'Mi programación', unid: 'Mis unidades', sem: 'Resumen semanal' };
     const vista = { ini: inicio, hoy: programa, unid: unidades, sem: semana }[E.tab];
     partes = [h('header', null, sesion.nombre, h('h1', null, titulos[E.tab])),
       E.ocupado && h('div', { class: 'aviso', role: 'status' }, 'Cargando…'),

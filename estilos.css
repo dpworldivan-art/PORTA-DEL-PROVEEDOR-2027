@@ -43,3 +43,5 @@ nav button.activo{border-top-color:#0f5c3a;color:#0f5c3a;font-weight:700}
 .viaje:last-child{border-bottom:0}
 .viaje b{font-size:15px}
 .viaje .gris{font-size:12px}
+.dias.dos{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dias.dos button{font-size:14px}
