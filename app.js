@@ -50,6 +50,11 @@ function salir() { sesion = null; guarda.poner(null); limpiar(); }
 const fecha = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: '2-digit', month: '2-digit' });
 const corta = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' });
 const unicos = (a) => [...new Set(a)];
+/* Encabezado de un día: fecha y cantidad de unidades distintas programadas. */
+const tituloDia = (d) => {
+  const n = unicos(E.prog.tramos.filter((t) => t.dia === d).map((t) => t.placa)).length;
+  return h('h2', { class: 'entre' }, h('span', null, fecha(d)), h('span', { class: 'ok' }, n + (n === 1 ? ' unidad' : ' unidades')));
+};
 const turno = (t) => ({ DIA: 'día', NOCHE: 'noche' })[t] || String(t).toLowerCase();
 /* Los siete días (lunes a domingo) de la semana de la fecha dada. */
 const semanaDe = (hoy) => {
@@ -119,7 +124,7 @@ function programa() {
     grupos.get(k).turnos.push(turno(t.turno));
   });
   return [h('div', { class: 'dias' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
-    h('h2', null, fecha(E.dia)),
+    tituloDia(E.dia),
     !grupos.size && h('div', { class: 'caja' }, 'No tienes viajes registrados este día.'),
     [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map((v) => h('div', { class: 'caja' },
       h('div', { class: 'entre' }, h('b', { style: 'font-size:22px' }, v.placa), h('span', { class: 'gris' }, 'Turno ' + unicos(v.turnos).sort().join(' y '))),
@@ -216,7 +221,7 @@ function semana() {
   return [h('div', { class: 'chips' }, h('button', { class: !E.soloFaltan && 'activo', onclick: () => { E.soloFaltan = false; pintar(); } }, 'Todos'),
     h('button', { class: E.soloFaltan && 'activo', onclick: () => { E.soloFaltan = true; pintar(); } }, 'Sin lectura (' + todas.filter(falta).length + ')')),
     !filas.length && h('div', { class: 'gris' }, 'No hay viajes para mostrar.'),
-    unicos(filas.map((g) => g.dia)).sort().map((d) => [h('h2', null, fecha(d)), h('div', { class: 'caja', style: 'gap:0;padding:0 12px' },
+    unicos(filas.map((g) => g.dia)).sort().map((d) => [tituloDia(d), h('div', { class: 'caja', style: 'gap:0;padding:0 12px' },
       filas.filter((g) => g.dia === d).map((g) => h('div', { class: 'entre', style: 'padding:10px 0;border-bottom:1px solid #eceeed' },
         h('div', null, h('b', null, g.placa), h('div', { class: 'gris' }, g.ruta + ' · ' + turno(g.turno))),
         h('div', { style: 'display:flex;flex-direction:column;font-size:13px;white-space:nowrap' }, g.lecturas.map((l) => marca(l, d))))))])];
