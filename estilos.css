@@ -35,3 +35,6 @@ nav button.activo{border-top-color:#0f5c3a;color:#0f5c3a;font-weight:700}
 .aviso{background:#ffe08a;color:#3d2e00;padding:8px 16px;font-size:14px;font-weight:700;text-align:center}
 .fondo{position:absolute;inset:0;background:rgba(10,25,18,.55);display:flex;flex-direction:column;justify-content:flex-end}
 .hoja{background:#fff;border-radius:20px 20px 0 0;padding:20px;display:flex;flex-direction:column;gap:12px;max-height:100%;overflow:auto}
+.dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.dias button{padding:4px 0;font-size:13px;font-weight:700;color:#0f5c3a;border-color:#0f5c3a;text-transform:capitalize}
+.dias button.activo{background:#0f5c3a;color:#fff}

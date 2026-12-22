@@ -6,7 +6,7 @@ const guarda = {
 };
 let sesion = guarda.leer();
 let E = {};
-const limpiar = () => { E = { tab: 'ini', prog: null, semana: null, unidades: null, dia: null, escribiendo: false, whatsapp: {}, busca: '', fila: null, obs: null, alta: false, soloFaltan: false, hoja: null, aviso: '', ocupado: false }; };
+const limpiar = () => { E = { tab: 'ini', prog: null, unidades: null, dia: null, escribiendo: false, whatsapp: {}, busca: '', fila: null, obs: null, alta: false, soloFaltan: false, hoja: null, aviso: '', ocupado: false }; };
 limpiar();
 
 /* Crea elementos; el texto siempre se inserta como texto, nunca como HTML. */
@@ -50,11 +50,23 @@ function salir() { sesion = null; guarda.poner(null); limpiar(); }
 const fecha = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: '2-digit', month: '2-digit' });
 const corta = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' });
 const unicos = (a) => [...new Set(a)];
+/* Los siete días (lunes a domingo) de la semana de la fecha dada. */
+const semanaDe = (hoy) => {
+  const d = new Date(hoy + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  return [0, 1, 2, 3, 4, 5, 6].map((i) => new Date(d.getTime() + i * 864e5).toISOString().slice(0, 10));
+};
 
 const cargar = {
-  async hoy() { E.prog = await api('programacion'); const dias = unicos(E.prog.tramos.map((t) => t.dia)).sort(); E.dia = dias.includes(E.dia) ? E.dia : dias[0] || E.prog.hoy; },
+  // La API entrega los últimos 7 días (semana) y los próximos 7 (programacion): se unen y se recorta lunes a domingo.
+  async hoy() {
+    const [prog, pasado] = await Promise.all([api('programacion'), api('semana')]);
+    const dias = semanaDe(prog.hoy);
+    prog.tramos = [...pasado.filter((t) => t.dia <= prog.hoy), ...prog.tramos.filter((t) => t.dia > prog.hoy)].filter((t) => dias.includes(t.dia));
+    E.prog = prog; E.dia = dias.includes(E.dia) ? E.dia : prog.hoy;
+  },
   async unid() { E.unidades = await api('unidades'); if (!E.prog) await cargar.hoy(); },
-  async sem() { E.semana = await api('semana'); if (!E.prog) await cargar.hoy(); }
+  async sem() { await cargar.hoy(); }
 };
 const ir = (tab) => { E.tab = tab; E.escribiendo = false; hacer(async () => { if (cargar[tab]) await cargar[tab](); }); };
 
@@ -80,21 +92,22 @@ function inicio() {
   const deHoy = E.prog ? E.prog.tramos.filter((t) => t.dia === E.prog.hoy).length : null;
   return [tarjeta('Mi programación', deHoy == null ? 'Ver detalle →' : deHoy + (deHoy === 1 ? ' viaje hoy' : ' viajes hoy') + ' · ver detalle →', 'hoy', 'principal'),
     tarjeta('Mis unidades', 'Conductores y capacidad', 'unid'),
-    tarjeta('Mi semana', 'Lecturas de los últimos 7 días', 'sem'),
+    tarjeta('Mi semana', 'Lunes a domingo', 'sem'),
     h('button', { onclick: () => hacer(async () => { try { await api('salir'); } finally { salir(); } }) }, 'Salir')];
 }
 
 function programa() {
   if (!E.prog) return [];
-  const dias = unicos(E.prog.tramos.map((t) => t.dia)).sort();
-  if (!dias.length) return [h('div', { class: 'caja' }, 'No tienes viajes programados por ahora.')];
+  const dias = semanaDe(E.prog.hoy);
   const grupos = new Map();
   E.prog.tramos.filter((t) => t.dia === E.dia).forEach((t) => {
     const k = [t.placa, t.ruta, t.capacidad, t.ceco].join('|');
     if (!grupos.has(k)) grupos.set(k, { ...t, horas: [] });
     grupos.get(k).horas.push(t.hora);
   });
-  return [h('div', { class: 'chips' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
+  return [h('div', { class: 'dias' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
+    h('h2', null, fecha(E.dia)),
+    !grupos.size && h('div', { class: 'caja' }, 'No tienes viajes registrados este día.'),
     [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map((v) => h('div', { class: 'caja' },
       h('div', { class: 'entre' }, h('b', { style: 'font-size:22px' }, v.placa), h('span', { class: 'gris' }, unicos(v.horas).sort().join(' · '))),
       h('b', null, 'Ruta: ' + v.ruta),
@@ -103,7 +116,7 @@ function programa() {
 }
 
 function respuesta() {
-  if (!E.prog || !E.prog.tramos.length) return null;
+  if (!E.prog || !E.prog.tramos.some((t) => t.dia === E.dia)) return null;
   const dia = E.dia;
   if (E.escribiendo) {
     return h('footer', null,
@@ -119,7 +132,7 @@ function respuesta() {
     observado && h('div', { class: 'ok' }, '✓ Observación registrada'),
     observado && E.whatsapp[dia] && h('a', { class: 'boton-enlace principal', href: E.whatsapp[dia], target: '_blank', rel: 'noopener' }, 'Enviar por WhatsApp a Iván Flores'),
     E.prog.confirmados.includes(dia) ? h('div', { class: 'ok' }, '✓ Programación confirmada')
-      : !observado && h('button', { class: 'principal', disabled: E.ocupado, onclick: () => hacer(async () => { await api('confirmar', dia); E.prog.confirmados.push(dia); }) }, 'Confirmar: todo OK'),
+      : !observado && dia >= E.prog.hoy && h('button', { class: 'principal', disabled: E.ocupado, onclick: () => hacer(async () => { await api('confirmar', dia); E.prog.confirmados.push(dia); }) }, 'Confirmar: todo OK'),
     h('button', { class: 'verde', onclick: () => { E.escribiendo = true; pintar(); } }, 'Escribir una observación'));
 }
 
@@ -175,10 +188,10 @@ function hojaConductor() {
 }
 
 function semana() {
-  if (!E.semana) return [];
+  if (!E.prog) return [];
   const hoy = E.prog.hoy;
   const grupos = new Map();
-  E.semana.forEach((t) => {
+  E.prog.tramos.forEach((t) => {
     const k = [t.dia, t.placa, t.ruta, t.turno].join('|');
     if (!grupos.has(k)) grupos.set(k, { dia: t.dia, placa: t.placa, ruta: t.ruta, lecturas: [] });
     grupos.get(k).lecturas.push({ sentido: String(t.sentido).charAt(0) + String(t.sentido).slice(1).toLowerCase(), leido: t.leido });
@@ -190,7 +203,7 @@ function semana() {
   return [h('div', { class: 'chips' }, h('button', { class: !E.soloFaltan && 'activo', onclick: () => { E.soloFaltan = false; pintar(); } }, 'Todos'),
     h('button', { class: E.soloFaltan && 'activo', onclick: () => { E.soloFaltan = true; pintar(); } }, 'Sin lectura (' + todas.filter(falta).length + ')')),
     !filas.length && h('div', { class: 'gris' }, 'No hay viajes para mostrar.'),
-    unicos(filas.map((g) => g.dia)).sort().reverse().map((d) => [h('h2', null, fecha(d)), h('div', { class: 'caja', style: 'gap:0;padding:0 12px' },
+    unicos(filas.map((g) => g.dia)).sort().map((d) => [h('h2', null, fecha(d)), h('div', { class: 'caja', style: 'gap:0;padding:0 12px' },
       filas.filter((g) => g.dia === d).map((g) => h('div', { class: 'entre', style: 'padding:10px 0;border-bottom:1px solid #eceeed' },
         h('div', null, h('b', null, g.placa), h('div', { class: 'gris' }, g.ruta)),
         h('div', { style: 'display:flex;flex-direction:column;font-size:13px;white-space:nowrap' }, g.lecturas.map((l) => marca(l, d))))))])];
