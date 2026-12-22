@@ -50,6 +50,7 @@ function salir() { sesion = null; guarda.poner(null); limpiar(); }
 const fecha = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'long', day: '2-digit', month: '2-digit' });
 const corta = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric' });
 const unicos = (a) => [...new Set(a)];
+const turno = (t) => ({ DIA: 'día', NOCHE: 'noche' })[t] || String(t).toLowerCase();
 /* Los siete días (lunes a domingo) de la semana de la fecha dada. */
 const semanaDe = (hoy) => {
   const d = new Date(hoy + 'T12:00:00Z');
@@ -102,17 +103,17 @@ function programa() {
   const grupos = new Map();
   E.prog.tramos.filter((t) => t.dia === E.dia).forEach((t) => {
     const k = [t.placa, t.ruta, t.capacidad, t.ceco].join('|');
-    if (!grupos.has(k)) grupos.set(k, { ...t, horas: [] });
-    grupos.get(k).horas.push(t.hora);
+    if (!grupos.has(k)) grupos.set(k, { ...t, turnos: [] });
+    grupos.get(k).turnos.push(turno(t.turno));
   });
   return [h('div', { class: 'dias' }, dias.map((d) => h('button', { class: d === E.dia && 'activo', onclick: () => { E.dia = d; E.escribiendo = false; pintar(); } }, corta(d) + (E.prog.confirmados.includes(d) ? ' ✓' : '')))),
     h('h2', null, fecha(E.dia)),
     !grupos.size && h('div', { class: 'caja' }, 'No tienes viajes registrados este día.'),
     [...grupos.values()].sort((a, b) => a.placa.localeCompare(b.placa)).map((v) => h('div', { class: 'caja' },
-      h('div', { class: 'entre' }, h('b', { style: 'font-size:22px' }, v.placa), h('span', { class: 'gris' }, unicos(v.horas).sort().join(' · '))),
+      h('div', { class: 'entre' }, h('b', { style: 'font-size:22px' }, v.placa), h('span', { class: 'gris' }, 'Turno ' + unicos(v.turnos).sort().join(' y '))),
       h('b', null, 'Ruta: ' + v.ruta),
-      h('div', { style: 'display:flex;gap:24px' }, h('span', null, 'Capacidad: ', h('b', null, String(v.capacidad))), h('span', null, 'CECO: ', h('b', null, v.ceco))),
-      v.cecoNombre && h('div', { class: 'gris' }, v.cecoNombre)))];
+      h('div', { style: 'display:flex;gap:24px' }, h('span', null, 'Capacidad: ', h('b', null, String(v.capacidad))), ),
+      h('div', null, 'CECO: ', h('b', null, v.cecoNombre || 'Sin descripción'))))];
 }
 
 function respuesta() {
@@ -193,7 +194,7 @@ function semana() {
   const grupos = new Map();
   E.prog.tramos.forEach((t) => {
     const k = [t.dia, t.placa, t.ruta, t.turno].join('|');
-    if (!grupos.has(k)) grupos.set(k, { dia: t.dia, placa: t.placa, ruta: t.ruta, lecturas: [] });
+    if (!grupos.has(k)) grupos.set(k, { dia: t.dia, placa: t.placa, ruta: t.ruta, turno: t.turno, lecturas: [] });
     grupos.get(k).lecturas.push({ sentido: String(t.sentido).charAt(0) + String(t.sentido).slice(1).toLowerCase(), leido: t.leido });
   });
   const falta = (g) => g.dia < hoy && g.lecturas.some((l) => !l.leido);
@@ -205,7 +206,7 @@ function semana() {
     !filas.length && h('div', { class: 'gris' }, 'No hay viajes para mostrar.'),
     unicos(filas.map((g) => g.dia)).sort().map((d) => [h('h2', null, fecha(d)), h('div', { class: 'caja', style: 'gap:0;padding:0 12px' },
       filas.filter((g) => g.dia === d).map((g) => h('div', { class: 'entre', style: 'padding:10px 0;border-bottom:1px solid #eceeed' },
-        h('div', null, h('b', null, g.placa), h('div', { class: 'gris' }, g.ruta)),
+        h('div', null, h('b', null, g.placa), h('div', { class: 'gris' }, g.ruta + ' · ' + turno(g.turno))),
         h('div', { style: 'display:flex;flex-direction:column;font-size:13px;white-space:nowrap' }, g.lecturas.map((l) => marca(l, d))))))])];
 }
 
