@@ -6,7 +6,7 @@ const guarda = {
 };
 let sesion = guarda.leer();
 let E = {};
-const limpiar = () => { E = { tab: 'ini', prog: null, unidades: null, dia: null, escribiendo: false, whatsapp: {}, busca: '', fila: null, obs: null, alta: false, soloFaltan: false, lect: null, anterior: false, val: null, wa: {}, hoja: null, aviso: '', ocupado: false }; };
+const limpiar = () => { E = { tab: 'ini', prog: null, unidades: null, dia: null, escribiendo: false, whatsapp: {}, busca: '', fila: null, obs: null, alta: false, filtro: '', placaSem: '', lect: null, anterior: false, val: null, wa: {}, hoja: null, aviso: '', ocupado: false }; };
 limpiar();
 
 /* Crea elementos; el texto siempre se inserta como texto, nunca como HTML. */
@@ -260,14 +260,17 @@ function semana() {
   });
   const falta = (g) => g.dia < hoy && g.lecturas.some((l) => !l.leido);
   const todas = [...grupos.values()];
-  const filas = E.soloFaltan ? todas.filter(falta) : todas;
+  const lecturado = (g) => !falta(g) && g.lecturas.some((l) => l.leido);
+  const limpia = (p) => String(p).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const filas = todas.filter((g) => (E.filtro === 'si' ? lecturado(g) : E.filtro === 'no' ? falta(g) : true) && limpia(g.placa).includes(limpia(E.placaSem)));
   const marca = (l, dia) => l.leido ? h('span', { class: 'ok' }, '✓ ' + l.sentido) : dia < hoy ? h('span', { class: 'mal' }, '✕ ' + l.sentido) : h('span', { class: 'gris' }, '… ' + l.sentido + ' pendiente');
   const chip = (activo, texto, accion) => h('button', { class: activo && 'activo', onclick: () => { accion(); E.val = null; pintar(); } }, texto);
   const haySemanaAnterior = E.lect.tramos.some((t) => t.dia < lunes);
   return [haySemanaAnterior && h('div', { class: 'chips' }, chip(!E.anterior, 'Esta semana', () => { E.anterior = false; }), chip(E.anterior, 'Semana anterior', () => { E.anterior = true; })),
-    h('div', { class: 'chips' }, chip(!E.soloFaltan, 'Todos', () => { E.soloFaltan = false; }), chip(E.soloFaltan, 'Sin lectura (' + todas.filter(falta).length + ')', () => { E.soloFaltan = true; })),
+    h('div', { class: 'chips' }, chip(!E.filtro, 'Todos', () => { E.filtro = ''; }), chip(E.filtro === 'si', 'Lecturados (' + todas.filter(lecturado).length + ')', () => { E.filtro = 'si'; }), chip(E.filtro === 'no', 'Sin lectura (' + todas.filter(falta).length + ')', () => { E.filtro = 'no'; })),
+    h('input', { 'aria-label': 'Buscar placa en el resumen', placeholder: 'Buscar placa', value: E.placaSem, oninput: (e) => { E.placaSem = e.target.value; pintar(); } }),
     !filas.length && h('div', { class: 'gris' }, 'No hay viajes para mostrar.'),
-    unicos(filas.map((g) => g.dia)).sort().reverse().map((d) => [tituloDia(d, tramos), h('div', { class: 'caja lista' },
+    unicos(filas.map((g) => g.dia)).sort().reverse().map((d) => [tituloDia(d, filas), h('div', { class: 'caja lista' },
       filas.filter((g) => g.dia === d).map((g) => h('div', { class: 'viaje' }, h('div', { class: 'entre' },
         h('div', null, h('b', null, g.placa), ' · ' + g.ruta, h('div', { class: 'gris' }, 'Turno ' + turno(g.turno))),
         h('div', { style: 'display:flex;flex-direction:column;font-size:13px;white-space:nowrap' }, g.lecturas.map((l) => marca(l, d))))))), validacion(d, tramos)])];
