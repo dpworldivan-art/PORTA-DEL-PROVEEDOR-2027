@@ -36,7 +36,7 @@ async function cargar() {
   E.ocupado = true; E.aviso = ''; pintar();
   try {
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
-    const lunes = dia(hoy, -((new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7) - 7);
+    const lunes = dia(hoy, -((new Date(hoy + 'T12:00:00Z').getUTCDay() + 6) % 7));
     E.datos = await api('tablero', token, lunes, dia(hoy, 1));
     E.dia = E.dia || E.datos.hoy;
   } catch (e) { E.aviso = e.message; }
@@ -131,7 +131,7 @@ function pintar() {
   app.append(cabecera, h('main', null, aviso,
     h('div', { class: 'barra' },
       h('select', { value: E.dia, onchange: (e) => { E.dia = e.target.value; pintar(); } },
-        h('option', { value: 'todo' }, 'Semana pasada y actual (hasta hoy)'), dias.map((x) => h('option', { value: x }, fecha(x) + (x === d.hoy ? ' · hoy' : '')))),
+        h('option', { value: 'todo' }, 'Semana actual (hasta hoy)'), dias.map((x) => h('option', { value: x }, fecha(x) + (x === d.hoy ? ' · hoy' : '')))),
       h('select', { value: E.turno, onchange: (e) => { E.turno = e.target.value; pintar(); } },
         h('option', { value: '' }, 'Todos los turnos'), [...new Set(d.tramos.map((t) => t[1]))].sort().map((x) => h('option', { value: x }, x))),
       h('input', { id: 'busca', type: 'search', placeholder: 'Buscar proveedor, placa o ruta', value: E.busca, oninput: (e) => { E.busca = e.target.value; pintar(); } })),
