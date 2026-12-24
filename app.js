@@ -267,6 +267,7 @@ function semana() {
   const chip = (activo, texto, accion) => h('button', { class: activo && 'activo', onclick: () => { accion(); E.val = null; pintar(); } }, texto);
   return [
     h('div', { class: 'chips' }, chip(!E.filtro, 'Todos', () => { E.filtro = ''; }), chip(E.filtro === 'si', 'Lecturados (' + todas.filter(lecturado).length + ')', () => { E.filtro = 'si'; }), chip(E.filtro === 'no', 'Incompletos (' + todas.filter(falta).length + ')', () => { E.filtro = 'no'; })),
+    h('div', { class: 'aviso' }, 'Solo se muestran viajes con lectura. Si realizó un viaje y no aparece, comuníquese con Iván Flores o Larry Simbala para regularizarlo.'),
     h('input', { 'aria-label': 'Buscar placa en el resumen', placeholder: 'Buscar placa', value: E.placaSem, oninput: (e) => { E.placaSem = e.target.value; pintar(); } }),
     !filas.length && h('div', { class: 'gris' }, 'No hay viajes para mostrar.'),
     unicos(filas.map((g) => g.dia)).sort().reverse().map((d) => [tituloDia(d, filas), h('div', { class: 'caja lista' },
